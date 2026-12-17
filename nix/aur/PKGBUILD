@@ -1,0 +1,21 @@
+# Maintainer: SeeDborg <https://github.com/SeeDborg>
+pkgname=kde-screen-corners
+pkgver=1.0.0
+pkgrel=1
+pkgdesc="Rounded screen corners for KDE Plasma on Wayland"
+arch=('any')
+url="https://github.com/SeeDborg/kde-screen-corners"
+license=('GPL-3.0-or-later')
+depends=('python' 'python-gobject' 'python-cairo' 'gtk3' 'gtk-layer-shell')
+optdepends=('kconfig: automatic exclusion from the KDE Rounded Corners effect')
+source=("$pkgname-$pkgver.tar.gz::$url/archive/refs/tags/v$pkgver.tar.gz")
+sha256sums=('SKIP')  # run `updpkgsums` once the v1.0.0 release exists
+
+package() {
+  cd "$pkgname-$pkgver"
+  install -Dm755 kde-screen-corners.py "$pkgdir/usr/bin/kde-screen-corners"
+  install -Dm644 kde-screen-corners.desktop "$pkgdir/etc/xdg/autostart/kde-screen-corners.desktop"
+  install -Dm644 kde-screen-corners.desktop "$pkgdir/usr/share/applications/kde-screen-corners.desktop"
+  install -Dm644 kde-screen-corners.conf.example "$pkgdir/usr/share/doc/$pkgname/kde-screen-corners.conf.example"
+  install -Dm644 README.md "$pkgdir/usr/share/doc/$pkgname/README.md"
+}
