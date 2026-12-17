@@ -1,0 +1,48 @@
+name: Release package
+
+# Builds kde-screen-corners-<version>.kwinscript (installable from
+# System Settings > KWin Scripts > "Install from File..." and accepted by the
+# KDE Store) and attaches it to each published release.
+
+on:
+  release:
+    types: [published]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  kwinscript:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install gettext
+        run: sudo apt-get update && sudo apt-get install -y gettext
+
+      - name: Check that the release tag matches metadata.json
+        if: github.event_name == 'release'
+        run: |
+          v="$(jq -r .KPlugin.Version package/metadata.json)"
+          tag="${{ github.event.release.tag_name }}"
+          if [ "v$v" != "$tag" ]; then
+            echo "metadata.json says $v but the release tag is $tag" >&2
+            exit 1
+          fi
+
+      - name: Build .kwinscript
+        run: bash tools/build-kwinscript.sh
+
+      - name: Attach to the release
+        if: github.event_name == 'release'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release upload "${{ github.event.release.tag_name }}" dist/*.kwinscript --clobber
+
+      - name: Keep as workflow artifact
+        if: github.event_name != 'release'
+        uses: actions/upload-artifact@v4
+        with:
+          name: kwinscript
+          path: dist/*.kwinscript

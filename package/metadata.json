@@ -1,0 +1,24 @@
+{
+    "KPackageStructure": "KWin/Script",
+    "KPlugin": {
+        "Authors": [
+            {
+                "Name": "SeeDborg"
+            }
+        ],
+        "Category": "Appearance",
+        "Description": "Rounds the four corners of every screen",
+        "Description[fr]": "Arrondit les quatre coins de chaque écran",
+        "EnabledByDefault": false,
+        "Icon": "preferences-desktop-display",
+        "Id": "kdescreencorners",
+        "License": "GPL-3.0-or-later",
+        "Name": "Rounded screen corners",
+        "Name[fr]": "Coins d'écran arrondis",
+        "Version": "2.0.0",
+        "Website": "https://github.com/SeeDborg/kde-screen-corners"
+    },
+    "X-KDE-ConfigModule": "kcm_kwin4_genericscripted",
+    "X-KWin-Config-TranslationDomain": "kdescreencorners",
+    "X-Plasma-API": "declarativescript"
+}

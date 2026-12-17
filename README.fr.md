@@ -1,30 +1,46 @@
 # kde-screen-corners
 
-**Des coins d'écran arrondis pour KDE Plasma sous Wayland.**
+**Des coins d'écran arrondis pour KDE Plasma.**
 
 [English](README.md)
 
 ![Avant / après](screenshots/before-after.png)
 
-GNOME a depuis longtemps l'extension *Rounded Corners*. KDE Plasma n'avait aucun équivalent maintenu pour Wayland : `kde-screen-corners` comble ce manque. Il dessine un petit masque noir en quart de cercle dans chaque coin de chaque écran, pour donner l'impression d'une dalle aux bords arrondis, comme sur un téléphone ou un ordinateur portable récent.
+GNOME a depuis longtemps l'extension *Rounded Corners*. KDE Plasma n'avait aucun équivalent maintenu : `kde-screen-corners` comble ce manque. Il dessine un petit masque noir en quart de cercle dans chaque coin de chaque écran, pour donner l'impression d'une dalle aux bords arrondis, comme sur un téléphone ou un ordinateur portable récent.
+
+C'est un **script KWin** : il tourne à l'intérieur du gestionnaire de fenêtres de Plasma et se gère depuis la Configuration du système, comme n'importe quel autre script KWin.
 
 ## Fonctionnalités
 
 - Arrondit les 4 coins de **tous les écrans**, ou seulement de ceux que tu choisis
-- Suit le **branchement et le débranchement** d'écrans pendant la session
+- Suit le **branchement et le débranchement** d'écrans
 - **Transparent aux clics** : les coins ne gênent jamais la souris
-- Une **fenêtre de réglages** : rayon, couleur, écrans, démarrage automatique, avec un aperçu dessiné sur une miniature de **ton propre fond d'écran**
-- Les changements s'appliquent **instantanément**, sans redémarrage
-- Compatible avec l'effet de fenêtres [KDE Rounded Corners](https://github.com/matinlotfali/KDE-Rounded-Corners), avec **exclusion automatique** (voir plus bas)
-- Léger : un petit programme Python, aucun plugin KWin à recompiler après les mises à jour de Plasma
+- Dessiné **par-dessus tout**, vidéos et jeux en plein écran compris
+- **Rayon** et **couleur** réglables, appliqués dès que tu cliques sur OK
+- Activé ou non **pour chaque utilisateur**
+- **Rien d'autre à installer que le script** : pas de Python, pas de bibliothèque, rien à compiler, donc les mises à jour de Plasma ne le cassent pas
+- Fenêtre de réglages en français et en anglais
 
 ## Prérequis
 
-- KDE Plasma 6 en session **Wayland** (utilise le protocole `wlr-layer-shell` géré par KWin)
-- Python 3, PyGObject, pycairo, GTK 3, gtk-layer-shell
-- PyQt6, pour la fenêtre de réglages (facultatif : les coins fonctionnent sans)
+KDE Plasma 6.
 
 ## Installation
+
+### Depuis la Configuration du système
+
+1. Télécharge `kde-screen-corners-<version>.kwinscript` depuis la [dernière version](https://github.com/SeeDborg/kde-screen-corners/releases/latest).
+2. Ouvre *Configuration du système > Gestion des fenêtres > Scripts KWin*, clique sur **Installer depuis un fichier…** et choisis le fichier.
+3. Coche **Coins d'écran arrondis** puis clique sur **Appliquer**.
+
+### En ligne de commande
+
+```bash
+git clone https://github.com/SeeDborg/kde-screen-corners
+cd kde-screen-corners
+./install.sh            # installe et active
+./install.sh remove     # désactive et désinstalle
+```
 
 ### NixOS / GLF OS (flake)
 
@@ -37,41 +53,28 @@ imports = [ inputs.kde-screen-corners.nixosModules.default ];
 
 programs.kde-screen-corners = {
   enable = true;
-  radius = 10;               # en pixels
+  radius = 10;                 # en pixels
   # color = "black";
-  # monitors = [ "Dell" ];   # vide = tous les écrans
-  # users = [ "alice" ];     # vide = tous les utilisateurs
+  # monitors = [ "DP-1" ];     # vide = tous les écrans
+  # enabledByDefault = true;   # activé pour tous les utilisateurs
 };
 ```
 
-Lance ton rebuild, puis déconnecte-toi et reconnecte-toi. Les options du module sont des **valeurs par défaut pour tout le système** (écrites dans `/etc/xdg/kde-screen-corners.conf`) : chaque utilisateur peut encore les ajuster dans la fenêtre de réglages.
+Les options sont des **valeurs par défaut pour tous les utilisateurs** (écrites dans `/etc/xdg/kwinrc`) : chacun peut encore les modifier, ou désactiver le script, dans la Configuration du système.
 
 ### NixOS / GLF OS (sans flake)
 
-Clone le dépôt, puis importe directement le module :
-
 ```nix
-imports = [ /chemin/vers/kde-screen-corners/nix/module.nix ];
-programs.kde-screen-corners.enable = true;
-```
-
-### Debian, Ubuntu, KDE neon, Kubuntu, PikaOS (.deb)
-
-Télécharge `kde-screen-corners_<version>_all.deb` depuis la [dernière version](https://github.com/SeeDborg/kde-screen-corners/releases/latest), puis :
-
-```bash
-sudo apt install ./kde-screen-corners_*_all.deb
-```
-
-apt installe les dépendances. Déconnecte-toi puis reconnecte-toi (ou lance `kde-screen-corners &`).
-
-### Fedora, openSUSE (.rpm)
-
-Télécharge `kde-screen-corners-<version>-1.noarch.rpm` depuis la [dernière version](https://github.com/SeeDborg/kde-screen-corners/releases/latest), puis :
-
-```bash
-sudo dnf install ./kde-screen-corners-*.noarch.rpm      # Fedora
-sudo zypper install ./kde-screen-corners-*.noarch.rpm   # openSUSE
+let
+  kde-screen-corners = builtins.fetchTarball {
+    url = "https://github.com/SeeDborg/kde-screen-corners/archive/refs/tags/v2.0.0.tar.gz";
+    sha256 = "…";  # nix-prefetch-url --unpack <url>
+  };
+in
+{
+  imports = [ "${kde-screen-corners}/nix/module.nix" ];
+  programs.kde-screen-corners.enable = true;
+}
 ```
 
 ### Arch Linux, CachyOS, Manjaro (AUR)
@@ -80,92 +83,41 @@ sudo zypper install ./kde-screen-corners-*.noarch.rpm   # openSUSE
 yay -S kde-screen-corners   # ou paru
 ```
 
-### Autres distributions (installation pour ton utilisateur)
+Puis coche-le dans *Configuration du système > Gestion des fenêtres > Scripts KWin*.
 
-```bash
-git clone https://github.com/SeeDborg/kde-screen-corners
-cd kde-screen-corners
-./install.sh
-```
+## Réglages
 
-Le script vérifie les dépendances, installe le programme dans `~/.local/bin`, l'ajoute au démarrage automatique de ta session et le lance. Pour le retirer : `./install.sh uninstall`.
+*Configuration du système > Gestion des fenêtres > Scripts KWin*, puis le bouton de réglages à côté de **Coins d'écran arrondis** :
 
-## Fenêtre de réglages
+- **Rayon**, en pixels (de 1 à 60, 10 par défaut)
+- **Couleur** : un nom ou un code de couleur (`black`, `#202020`…)
+- **Écrans** : liste séparée par des virgules de noms de sorties (`DP-1`, `HDMI-A-1`…), de fabricants ou de modèles. Vide = tous les écrans.
 
-Ouvre **KDE Screen Corners** depuis le menu des applications (ou lance `kde-screen-corners-settings`) :
-
-- Curseur de **rayon** et choix de la **couleur**, avec un aperçu sur une miniature de ton fond d'écran Plasma ; les vrais coins suivent pendant que tu bouges le curseur
-- Une case à cocher par **écran**
-- **Lancement automatique** à l'ouverture de session
-- Bouton **Démarrer / Arrêter** et état actuel
-
-Chaque changement est enregistré immédiatement dans `~/.config/kde-screen-corners.conf`.
-
-## Fichier de configuration
-
-Les réglages sont lus dans ces fichiers, les derniers l'emportant sur les premiers :
-
-1. `/etc/xdg/kde-screen-corners.conf` : valeurs par défaut pour tout le système (écrites par le module NixOS, par exemple)
-2. `~/.config/kde-screen-corners.conf` : tes réglages (écrits par la fenêtre de réglages)
-
-```ini
-[General]
-radius = 10
-color = black
-monitors =
-auto_exclude = true
-```
-
-Le programme **recharge le fichier dès qu'il change** : tu peux donc aussi le modifier à la main. Un exemple commenté se trouve dans [`kde-screen-corners.conf.example`](kde-screen-corners.conf.example).
-
-### Ligne de commande
-
-Les options de la ligne de commande sont prioritaires sur les fichiers :
-
-```
-kde-screen-corners [-r RAYON] [-c COULEUR] [-m ÉCRANS] [--no-auto-exclude]
-kde-screen-corners --list-monitors [--json]
-kde-screen-corners --status      # "running" / "stopped"
-kde-screen-corners --quit        # arrête l'instance en cours
-```
-
-**Astuce :** pour trouver le bon rayon, teste d'abord en rouge : `kde-screen-corners -r 30 -c red`.
-
-### Seulement certains écrans
-
-`monitors` est une liste séparée par des virgules, comparée (sans tenir compte des majuscules) au fabricant et au modèle de chaque écran. Pour les voir : `kde-screen-corners --list-monitors`.
-
-```
-0: Dell Inc. DELL U2720Q  (3840x2160 at 0,0, scale 2)
-1: XGIMI Horizon  (1920x1080 at 3840,0, scale 1)
-```
-
-`monitors = Dell` n'arrondit que le premier écran.
-
-## Avec KDE Rounded Corners
-
-L'effet KWin [KDE Rounded Corners](https://github.com/matinlotfali/KDE-Rounded-Corners) arrondit les *fenêtres*, y compris les petits masques de ce programme. Résultat : un minuscule point non couvert dans chaque coin de l'écran.
-
-Quand cet effet est installé, `kde-screen-corners` s'ajoute tout seul à sa liste d'exclusions au démarrage (il y apparaît sous le nom `python3.x`). Mets `auto_exclude = false` pour gérer ça toi-même dans *Configuration du système → Effets de bureau → Rounded Corners → Inclusions & Exclusions*.
-
-## Limites connues
-
-- Les coins s'affichent aussi par-dessus les **jeux et vidéos en plein écran**. C'est voulu (c'est un effet d'écran), mais tu peux le couper pour jouer depuis la fenêtre de réglages ou avec `kde-screen-corners --quit`.
-- **GNOME n'est pas pris en charge** : son compositeur ne gère pas layer-shell. Utilise plutôt l'extension GNOME [Rounded Corners](https://extensions.gnome.org/extension/1514/rounded-corners/).
-- **Les sessions X11 ne sont pas prises en charge.**
+Les changements s'appliquent dès que tu cliques sur **OK** ou **Appliquer**.
 
 ## Fonctionnement
 
-Pour chaque coin de chaque écran choisi, le programme crée une minuscule surface transparente sur la couche `overlay` de `wlr-layer-shell`, ancrée dans ce coin, avec une zone de clic vide (les clics passent au travers). Il y peint *un carré moins un disque* dans la couleur choisie. Un `Gtk.Application` garantit qu'une seule instance tourne.
+Pour chaque écran, le script crée quatre minuscules fenêtres transparentes, une par coin, et dessine dans chacune *un carré moins un quart de disque*. KWin place les fenêtres créées par les scripts sur sa couche la plus haute et, comme elles sont marquées transparentes aux clics, la souris passe au travers.
 
-## Construire les paquets
+KWin ne prévient pas les scripts quand leurs réglages changent. Le script demande donc à KWin de relire sa configuration toutes les deux secondes, mais uniquement pendant que la Configuration du système est ouverte (et une dernière fois à sa fermeture). Le reste du temps, il ne fait rien.
+
+## Passer de la 1.x à la 2.0
+
+La version 1.x était un programme Python séparé. Désinstalle-la avant d'installer la 2.0 :
+
+- `.deb` / `.rpm` : `sudo apt remove kde-screen-corners` ou `sudo dnf remove kde-screen-corners`
+- `install.sh` de la 1.x : supprime `~/.local/bin/kde-screen-corners*`, `~/.config/autostart/kde-screen-corners.desktop` et `~/.local/share/applications/kde-screen-corners-settings.desktop`
+- NixOS : le module garde son nom, mais les options `users` et `autoExclude` n'existent plus
+
+La version Python est conservée sur la [branche `python`](https://github.com/SeeDborg/kde-screen-corners/tree/python). Elle utilise le protocole wlr-layer-shell, elle pourrait donc aussi fonctionner sur d'autres bureaux Wayland ; elle n'est plus maintenue.
+
+## Construire le .kwinscript
 
 ```bash
-packaging/build-deb.sh   # -> dist/kde-screen-corners_<version>_all.deb
-packaging/build-rpm.sh   # -> dist/kde-screen-corners-<version>-1.noarch.rpm (rpmbuild requis)
+tools/build-kwinscript.sh   # -> dist/kde-screen-corners-<version>.kwinscript
 ```
 
-Une action GitHub construit les deux et les attache à chaque Release publiée.
+Une action GitHub le construit et l'attache à chaque Release publiée.
 
 ## Licence
 
