@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: GPL-3.0-or-later
-# Build dist/kde-screen-corners-<version>.kwinscript, the archive that
-# System Settings > KWin Scripts > "Install from File..." and the KDE Store use.
-# Also recompiles the translations if msgfmt is available.
+# Build dist/kde-screen-corners-<version>.tar.gz: the effect package, as
+# accepted by `kpackagetool6 --type KWin/Effect --install` and by the KDE Store
+# ("KWin Effects" category). Also recompiles the translations if msgfmt exists.
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
@@ -17,7 +17,6 @@ if command -v msgfmt >/dev/null; then
 fi
 
 mkdir -p "$ROOT/dist"
-OUT="$ROOT/dist/kde-screen-corners-$VERSION.kwinscript"
-rm -f "$OUT"
-(cd "$ROOT/package" && zip -qr "$OUT" metadata.json contents)
+OUT="$ROOT/dist/kde-screen-corners-$VERSION.tar.gz"
+tar -C "$ROOT/package" -czf "$OUT" metadata.json contents
 echo "$OUT"

@@ -1,137 +1,93 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (C) 2026 SeeDborg
 //
-// KWin script: rounded screen corners.
+// KWin desktop effect: rounded screen corners.
 //
-// For each screen, creates four tiny click-through windows, one per corner.
-// KWin puts windows created by scripts on its top layer (OverlayLayer), above
-// everything, fullscreen windows included.
+// This effect never "runs" in KWin's sense (it never takes over the screen,
+// the keyboard or the mouse). It only holds, for each screen, four tiny
+// click-through windows, one per corner. KWin puts windows created from QML
+// on its top layer (OverlayLayer), above everything, fullscreen windows
+// included. Turning the effect off in System Settings destroys them.
 import QtQml
 import QtQuick
 import QtQuick.Window
 import org.kde.kwin as KWinComponents
 
-Item {
-    id: root
+KWinComponents.SceneEffect {
+    id: effect
 
-    property int radius: 10
-    property color maskColor: "black"
-    property string monitors: ""
-
-    // ---- settings
-
-    function readSettings() {
-        const r = parseInt(KWin.readConfig("Radius", 10));
-        const newRadius = isNaN(r) ? 10 : Math.max(1, Math.min(60, r));
-        if (newRadius !== root.radius) {
-            root.radius = newRadius;
-        }
-        const c = (KWin.readConfig("Color", "black") || "black").toString().trim();
-        if (!Qt.colorEqual(c, root.maskColor)) {
-            root.maskColor = c.length > 0 ? c : "black";
-        }
-        const m = (KWin.readConfig("Monitors", "") || "").toString();
-        if (m !== root.monitors) {
-            root.monitors = m;
-        }
+    // Settings (Desktop Effects > Rounded screen corners > settings button).
+    // KWin updates `configuration` as soon as they are applied.
+    readonly property int radius: {
+        const r = parseInt(effect.configuration.Radius);
+        return isNaN(r) ? 10 : Math.max(1, Math.min(60, r));
+    }
+    // Same order as the "Color" list of the settings dialog.
+    readonly property var colors: ["#000000", "#151515", "#2a2a2a", "#ffffff"]
+    readonly property color maskColor: {
+        const i = parseInt(effect.configuration.Color);
+        return effect.colors[isNaN(i) || i < 0 || i >= effect.colors.length ? 0 : i];
     }
 
-    // KWin does not tell scripts when their settings change, and only re-reads
-    // its configuration file when asked to. While System Settings is open, ask
-    // it every two seconds (and once more when it closes), so that changes made
-    // in the settings dialog show up right away. Costs nothing the rest of the time.
-    readonly property var settingsApps: ["systemsettings", "kcmshell6", "kcmshell5"]
-    property bool settingsOpen: false
-
-    function checkSettingsWindow() {
-        const open = KWinComponents.Workspace.stackingOrder.some(
-            w => root.settingsApps.includes(String(w.resourceClass).toLowerCase()));
-        if (root.settingsOpen && !open) {
-            reloadConfig.call();
-        }
-        root.settingsOpen = open;
-    }
-
-    KWinComponents.DBusCall {
-        id: reloadConfig
-        service: "org.kde.KWin"
-        path: "/Scripting"
-        dbusInterface: "org.kde.kwin.Scripting"
-        method: "start"
-        onFinished: root.readSettings()
-        onFailed: root.readSettings()
-    }
-
-    Timer {
-        interval: 2000
-        repeat: true
-        running: root.settingsOpen
-        onTriggered: reloadConfig.call()
-    }
-
-    Connections {
-        target: KWinComponents.Workspace
-        function onWindowAdded(window) {
-            Qt.callLater(root.checkSettingsWindow);
-        }
-        function onWindowRemoved(window) {
-            Qt.callLater(root.checkSettingsWindow);
-        }
-    }
-
-    Component.onCompleted: {
-        readSettings();
-        checkSettingsWindow();
-    }
-
-    // ---- screens
-
-    function selected(output, monitors) {
-        const wanted = monitors.split(",").map(s => s.trim().toLowerCase()).filter(s => s.length > 0);
-        if (wanted.length === 0) {
+    // "Screen 1" ... "Screen 4" checkboxes; screens beyond the fourth are always rounded.
+    function screenEnabled(index) {
+        if (index >= 4) {
             return true;
         }
-        const label = [output.name, output.manufacturer, output.model].join(" ").toLowerCase();
-        return wanted.some(w => label.includes(w));
+        const value = effect.configuration["Screen" + (index + 1)];
+        return value === undefined ? true : (value === true || value === "true");
     }
 
-    // One entry per screen; follows screens being plugged in or unplugged.
+    // One entry per screen, primary screen first (the order of Display
+    // Configuration); follows screens being plugged in, unplugged or reordered.
     Instantiator {
-        model: KWinComponents.Workspace.screens
+        model: KWinComponents.Workspace.screenOrder
 
         delegate: QtObject {
             id: screenEntry
 
             required property var modelData
+            required property int index
             readonly property var geo: modelData.geometry
-            readonly property bool rounded: root.selected(modelData, root.monitors)
+            readonly property bool rounded: effect.screenEnabled(index)
 
-            // Four corner windows for this screen.
+            // Four corner windows for this screen. KWin does not reliably move
+            // or resize these windows once they are shown, so they are never
+            // changed in place: every value they depend on is part of the
+            // model, and a change replaces the four windows with new ones.
             property Instantiator corners: Instantiator {
-                model: screenEntry.rounded ? [0, 90, 180, 270] : []
+                model: screenEntry.rounded
+                    ? [0, 90, 180, 270].map(a => ({
+                        angle: a,
+                        r: effect.radius,
+                        x: screenEntry.geo.x,
+                        y: screenEntry.geo.y,
+                        w: screenEntry.geo.width,
+                        h: screenEntry.geo.height
+                    }))
+                    : []
 
                 delegate: Window {
                     id: win
 
-                    required property int modelData
-                    readonly property int angle: modelData
+                    required property var modelData
+                    readonly property int angle: modelData.angle
                     readonly property bool _q_showWithoutActivating: true
 
                     flags: Qt.BypassWindowManagerHint | Qt.FramelessWindowHint
                            | Qt.WindowTransparentForInput | Qt.WindowDoesNotAcceptFocus
                     color: "transparent"
-                    visible: true
-                    width: root.radius
-                    height: root.radius
-                    x: (angle === 0 || angle === 270) ? screenEntry.geo.x
-                                                      : screenEntry.geo.x + screenEntry.geo.width - width
-                    y: (angle === 0 || angle === 90) ? screenEntry.geo.y
-                                                     : screenEntry.geo.y + screenEntry.geo.height - height
+                    width: modelData.r
+                    height: modelData.r
+                    x: (angle === 0 || angle === 270) ? modelData.x : modelData.x + modelData.w - modelData.r
+                    y: (angle === 0 || angle === 90) ? modelData.y : modelData.y + modelData.h - modelData.r
+                    // shown only once its size and position are set
+                    Component.onCompleted: visible = true
 
                     Corner {
                         anchors.fill: parent
-                        radius: root.radius
-                        color: root.maskColor
+                        radius: win.modelData.r
+                        color: effect.maskColor
                         angle: win.angle
                     }
                 }

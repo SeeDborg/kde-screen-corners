@@ -10,11 +10,26 @@
       <min>1</min>
       <max>60</max>
     </entry>
-    <entry name="Color" type="String">
-      <default>black</default>
+    <entry name="Color" type="Enum">
+      <choices>
+        <choice name="Black"/>
+        <choice name="VeryDarkGray"/>
+        <choice name="DarkGray"/>
+        <choice name="White"/>
+      </choices>
+      <default>Black</default>
     </entry>
-    <entry name="Monitors" type="String">
-      <default></default>
+    <entry name="Screen1" type="Bool">
+      <default>true</default>
+    </entry>
+    <entry name="Screen2" type="Bool">
+      <default>true</default>
+    </entry>
+    <entry name="Screen3" type="Bool">
+      <default>true</default>
+    </entry>
+    <entry name="Screen4" type="Bool">
+      <default>true</default>
     </entry>
   </group>
 </kcfg>

@@ -1,5 +1,5 @@
 {
-  description = "Rounded screen corners for KDE Plasma (KWin script)";
+  description = "Rounded screen corners for KDE Plasma (KWin desktop effect)";
 
   inputs.nixpkgs.url = "github:NixOS/nixpkgs/nixos-unstable";
 

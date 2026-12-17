@@ -10,7 +10,7 @@ let
 in
 {
   options.programs.kde-screen-corners = {
-    enable = lib.mkEnableOption "rounded screen corners for KDE Plasma (KWin script)";
+    enable = lib.mkEnableOption "rounded screen corners for KDE Plasma (KWin desktop effect)";
 
     package = lib.mkOption {
       type = lib.types.package;
@@ -23,8 +23,8 @@ in
       type = lib.types.bool;
       default = true;
       description = ''
-        Turn the script on for every user. Each user can still turn it off in
-        System Settings > Window Management > KWin Scripts.
+        Turn the effect on for every user. Each user can still turn it off in
+        System Settings > Window Management > Desktop Effects.
       '';
     };
 
@@ -35,19 +35,24 @@ in
     };
 
     color = lib.mkOption {
-      type = lib.types.str;
+      type = lib.types.enum [
+        "black"
+        "very-dark-gray"
+        "dark-gray"
+        "white"
+      ];
       default = "black";
-      example = "#202020";
       description = "Default mask color (each user can change it).";
     };
 
-    monitors = lib.mkOption {
-      type = lib.types.listOf lib.types.str;
+    screens = lib.mkOption {
+      type = lib.types.listOf (lib.types.ints.between 1 4);
       default = [ ];
-      example = [ "DP-1" ];
+      example = [ 1 ];
       description = ''
-        Screens to round by default, matched against their connector name,
-        manufacturer or model. Empty means all screens.
+        Screens to round by default, by number: 1 is the primary screen, the
+        others follow the order set in Display Configuration. Empty means all
+        screens (screens beyond the fourth are always rounded).
       '';
     };
   };
@@ -61,11 +66,20 @@ in
       Plugins = {
         kdescreencornersEnabled = cfg.enabledByDefault;
       };
-      Script-kdescreencorners = {
+      Effect-kdescreencorners = {
         Radius = cfg.radius;
-        Color = cfg.color;
-        Monitors = lib.concatStringsSep ", " cfg.monitors;
-      };
+        Color =
+          {
+            black = "Black";
+            very-dark-gray = "VeryDarkGray";
+            dark-gray = "DarkGray";
+            white = "White";
+          }
+          .${cfg.color};
+      }
+      // lib.genAttrs [ "Screen1" "Screen2" "Screen3" "Screen4" ] (
+        name: cfg.screens == [ ] || lib.elem (lib.toInt (lib.removePrefix "Screen" name)) cfg.screens
+      );
     };
   };
 }
