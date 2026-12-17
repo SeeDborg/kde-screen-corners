@@ -13,7 +13,8 @@ GNOME a depuis longtemps l'extension *Rounded Corners*. KDE Plasma n'avait aucun
 - Arrondit les 4 coins de **tous les écrans**, ou seulement de ceux que tu choisis
 - Suit le **branchement et le débranchement** d'écrans pendant la session
 - **Transparent aux clics** : les coins ne gênent jamais la souris
-- **Rayon** et **couleur** réglables, par fichier de configuration ou en ligne de commande
+- Une **fenêtre de réglages** avec aperçu en direct : rayon, couleur, écrans, démarrage automatique
+- Les changements s'appliquent **instantanément**, sans redémarrage
 - Compatible avec l'effet de fenêtres [KDE Rounded Corners](https://github.com/matinlotfali/KDE-Rounded-Corners), avec **exclusion automatique** (voir plus bas)
 - Léger : un petit programme Python, aucun plugin KWin à recompiler après les mises à jour de Plasma
 
@@ -21,6 +22,7 @@ GNOME a depuis longtemps l'extension *Rounded Corners*. KDE Plasma n'avait aucun
 
 - KDE Plasma 6 en session **Wayland** (utilise le protocole `wlr-layer-shell` géré par KWin)
 - Python 3, PyGObject, pycairo, GTK 3, gtk-layer-shell
+- PyQt6, pour la fenêtre de réglages (facultatif : les coins fonctionnent sans)
 
 ## Installation
 
@@ -42,7 +44,7 @@ programs.kde-screen-corners = {
 };
 ```
 
-Lance ton rebuild, puis déconnecte-toi et reconnecte-toi.
+Lance ton rebuild, puis déconnecte-toi et reconnecte-toi. Les options du module sont des **valeurs par défaut pour tout le système** (écrites dans `/etc/xdg/kde-screen-corners.conf`) : chaque utilisateur peut encore les ajuster dans la fenêtre de réglages.
 
 ### NixOS / GLF OS (sans flake)
 
@@ -88,9 +90,23 @@ cd kde-screen-corners
 
 Le script vérifie les dépendances, installe le programme dans `~/.local/bin`, l'ajoute au démarrage automatique de ta session et le lance. Pour le retirer : `./install.sh uninstall`.
 
-## Configuration
+## Fenêtre de réglages
 
-Les réglages sont dans `~/.config/kde-screen-corners.conf` (exemple dans [`kde-screen-corners.conf.example`](kde-screen-corners.conf.example)) :
+Ouvre **KDE Screen Corners** depuis le menu des applications (ou lance `kde-screen-corners-settings`) :
+
+- Curseur de **rayon** et choix de la **couleur**, avec un aperçu ; les vrais coins suivent pendant que tu bouges le curseur
+- Une case à cocher par **écran**
+- **Lancement automatique** à l'ouverture de session
+- Bouton **Démarrer / Arrêter** et état actuel
+
+Chaque changement est enregistré immédiatement dans `~/.config/kde-screen-corners.conf`.
+
+## Fichier de configuration
+
+Les réglages sont lus dans ces fichiers, les derniers l'emportant sur les premiers :
+
+1. `/etc/xdg/kde-screen-corners.conf` : valeurs par défaut pour tout le système (écrites par le module NixOS, par exemple)
+2. `~/.config/kde-screen-corners.conf` : tes réglages (écrits par la fenêtre de réglages)
 
 ```ini
 [General]
@@ -100,11 +116,17 @@ monitors =
 auto_exclude = true
 ```
 
-Les options de la ligne de commande sont prioritaires sur le fichier :
+Le programme **recharge le fichier dès qu'il change** : tu peux donc aussi le modifier à la main. Un exemple commenté se trouve dans [`kde-screen-corners.conf.example`](kde-screen-corners.conf.example).
+
+### Ligne de commande
+
+Les options de la ligne de commande sont prioritaires sur les fichiers :
 
 ```
 kde-screen-corners [-r RAYON] [-c COULEUR] [-m ÉCRANS] [--no-auto-exclude]
-kde-screen-corners --list-monitors
+kde-screen-corners --list-monitors [--json]
+kde-screen-corners --status      # "running" / "stopped"
+kde-screen-corners --quit        # arrête l'instance en cours
 ```
 
 **Astuce :** pour trouver le bon rayon, teste d'abord en rouge : `kde-screen-corners -r 30 -c red`.
@@ -128,7 +150,7 @@ Quand cet effet est installé, `kde-screen-corners` s'ajoute tout seul à sa lis
 
 ## Limites connues
 
-- Les coins s'affichent aussi par-dessus les **jeux et vidéos en plein écran**. C'est voulu (c'est un effet d'écran), mais tu peux préférer le couper pour jouer : `pkill -f kde-screen-corners`.
+- Les coins s'affichent aussi par-dessus les **jeux et vidéos en plein écran**. C'est voulu (c'est un effet d'écran), mais tu peux le couper pour jouer depuis la fenêtre de réglages ou avec `kde-screen-corners --quit`.
 - **GNOME n'est pas pris en charge** : son compositeur ne gère pas layer-shell. Utilise plutôt l'extension GNOME [Rounded Corners](https://extensions.gnome.org/extension/1514/rounded-corners/).
 - **Les sessions X11 ne sont pas prises en charge.**
 

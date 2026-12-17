@@ -13,7 +13,7 @@ TOP="$(mktemp -d)"
 trap 'rm -rf "$TOP"' EXIT
 
 mkdir -p "$TOP"/{SOURCES,SPECS,BUILD,RPMS,SRPMS} "$TOP/src/$APP-$VERSION"
-cp "$ROOT"/{"$APP.py","$APP.desktop","$APP.conf.example",LICENSE,README.md,README.fr.md} \
+cp "$ROOT"/{"$APP.py","$APP-settings.py","$APP-settings.desktop","$APP.desktop","$APP.conf.example",LICENSE,README.md,README.fr.md} \
    "$TOP/src/$APP-$VERSION/"
 tar -C "$TOP/src" -czf "$TOP/SOURCES/$APP-$VERSION.tar.gz" "$APP-$VERSION"
 

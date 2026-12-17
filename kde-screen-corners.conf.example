@@ -1,6 +1,12 @@
 # kde-screen-corners configuration
-# Copy to ~/.config/kde-screen-corners.conf, then restart the program
-# (log out and back in, or: pkill -f kde-screen-corners; kde-screen-corners &)
+#
+# The easiest way to change these settings is the settings window:
+# "KDE Screen Corners" in the application menu, or kde-screen-corners-settings.
+#
+# Files, later ones override earlier ones:
+#   /etc/xdg/kde-screen-corners.conf    system-wide defaults (e.g. written by NixOS)
+#   ~/.config/kde-screen-corners.conf   your settings
+# The running program picks up changes immediately.
 # Command line options override these values.
 
 [General]

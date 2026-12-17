@@ -8,20 +8,6 @@
 let
   cfg = config.programs.kde-screen-corners;
 
-  args = lib.escapeShellArgs (
-    [
-      "--radius"
-      (toString cfg.radius)
-      "--color"
-      cfg.color
-    ]
-    ++ lib.optionals (cfg.monitors != [ ]) [
-      "--monitors"
-      (lib.concatStringsSep "," cfg.monitors)
-    ]
-    ++ lib.optional (!cfg.autoExclude) "--no-auto-exclude"
-  );
-
   launcher = pkgs.writeShellScript "kde-screen-corners-launcher" ''
     ${lib.optionalString (cfg.users != [ ]) ''
       case " ${lib.concatStringsSep " " cfg.users} " in
@@ -29,7 +15,7 @@ let
         *) exit 0 ;;
       esac
     ''}
-    exec ${lib.getExe cfg.package} ${args}
+    exec ${lib.getExe cfg.package}
   '';
 in
 {
@@ -46,7 +32,11 @@ in
     radius = lib.mkOption {
       type = lib.types.ints.positive;
       default = 10;
-      description = "Corner radius in pixels.";
+      description = ''
+        Default corner radius in pixels. These settings are system-wide
+        defaults (written to /etc/xdg/kde-screen-corners.conf): each user can
+        still change them in the settings window.
+      '';
     };
 
     color = lib.mkOption {
@@ -85,6 +75,16 @@ in
 
   config = lib.mkIf cfg.enable {
     environment.systemPackages = [ cfg.package ];
+
+    # system-wide defaults; ~/.config/kde-screen-corners.conf (settings window) overrides them
+    environment.etc."xdg/kde-screen-corners.conf".text = lib.generators.toINI { } {
+      General = {
+        radius = cfg.radius;
+        color = cfg.color;
+        monitors = lib.concatStringsSep ", " cfg.monitors;
+        auto_exclude = cfg.autoExclude;
+      };
+    };
 
     environment.etc."xdg/autostart/kde-screen-corners.desktop".text = ''
       [Desktop Entry]

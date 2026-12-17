@@ -13,7 +13,8 @@ GNOME has had the *Rounded Corners* extension for years. KDE Plasma had no maint
 - Rounds the 4 corners of **every screen**, or only the ones you choose
 - Follows monitors being **plugged in or unplugged** during the session
 - **Click-through**: corners never get in the way of the mouse
-- Adjustable **radius** and **color**, via a config file or the command line
+- A **settings window** with live preview: radius, color, screens, autostart
+- Changes apply **instantly**, no restart needed
 - Works alongside the [KDE Rounded Corners](https://github.com/matinlotfali/KDE-Rounded-Corners) window effect, with **automatic exclusion** (see below)
 - Light: one small Python program, no KWin plugin to recompile after Plasma updates
 
@@ -21,6 +22,7 @@ GNOME has had the *Rounded Corners* extension for years. KDE Plasma had no maint
 
 - KDE Plasma 6 in a **Wayland** session (uses the `wlr-layer-shell` protocol supported by KWin)
 - Python 3, PyGObject, pycairo, GTK 3, gtk-layer-shell
+- PyQt6, for the settings window (optional: the corners work without it)
 
 ## Installation
 
@@ -42,7 +44,7 @@ programs.kde-screen-corners = {
 };
 ```
 
-Rebuild, then log out and back in.
+Rebuild, then log out and back in. The module options are **system-wide defaults** (written to `/etc/xdg/kde-screen-corners.conf`): each user can still adjust them in the settings window.
 
 ### NixOS (without flakes)
 
@@ -88,9 +90,23 @@ cd kde-screen-corners
 
 The script checks dependencies, installs the program to `~/.local/bin`, adds it to your session autostart and starts it. To remove it: `./install.sh uninstall`.
 
-## Configuration
+## Settings window
 
-Settings live in `~/.config/kde-screen-corners.conf` (an example is in [`kde-screen-corners.conf.example`](kde-screen-corners.conf.example)):
+Open **KDE Screen Corners** from the application menu (or run `kde-screen-corners-settings`):
+
+- **Radius** slider and **color** picker, with a preview; the real corners follow as you move the slider
+- One checkbox per **screen**
+- **Start automatically** when you log in
+- **Start / Stop** button and current status
+
+Every change is saved immediately to `~/.config/kde-screen-corners.conf`.
+
+## Configuration file
+
+Settings are read from these files, later ones overriding earlier ones:
+
+1. `/etc/xdg/kde-screen-corners.conf`: system-wide defaults (written by the NixOS module, for instance)
+2. `~/.config/kde-screen-corners.conf`: your settings (written by the settings window)
 
 ```ini
 [General]
@@ -100,11 +116,17 @@ monitors =
 auto_exclude = true
 ```
 
-Command line options override the file:
+The running program **reloads the file as soon as it changes**, so you can also edit it by hand. An annotated example is in [`kde-screen-corners.conf.example`](kde-screen-corners.conf.example).
+
+### Command line
+
+Command line options override the files:
 
 ```
 kde-screen-corners [-r RADIUS] [-c COLOR] [-m MONITORS] [--no-auto-exclude]
-kde-screen-corners --list-monitors
+kde-screen-corners --list-monitors [--json]
+kde-screen-corners --status      # "running" / "stopped"
+kde-screen-corners --quit        # stop the running instance
 ```
 
 **Tip:** to find a good radius, try it in red first: `kde-screen-corners -r 30 -c red`.
@@ -128,7 +150,7 @@ When that effect is installed, `kde-screen-corners` adds itself to the effect's 
 
 ## Known limitations
 
-- Corners are also drawn over **fullscreen games and videos**. That is the point (it is a screen effect), but you may prefer to turn it off while gaming: `pkill -f kde-screen-corners`.
+- Corners are also drawn over **fullscreen games and videos**. That is the point (it is a screen effect), but you can turn it off while gaming with the settings window or `kde-screen-corners --quit`.
 - **GNOME is not supported**: its compositor does not implement layer-shell. Use the [Rounded Corners](https://extensions.gnome.org/extension/1514/rounded-corners/) GNOME extension instead.
 - **X11 sessions are not supported.**
 

@@ -16,7 +16,10 @@ trap 'rm -rf "$PKG"' EXIT
 install -Dm755 "$ROOT/$APP.py"           "$PKG/usr/bin/$APP"
 # distributions want the system interpreter, not /usr/bin/env
 sed -i '1s|^#!.*|#!/usr/bin/python3|' "$PKG/usr/bin/$APP"
+install -Dm755 "$ROOT/$APP-settings.py"  "$PKG/usr/bin/$APP-settings"
+sed -i '1s|^#!.*|#!/usr/bin/python3|' "$PKG/usr/bin/$APP-settings"
 install -Dm644 "$ROOT/$APP.desktop"      "$PKG/etc/xdg/autostart/$APP.desktop"
+install -Dm644 "$ROOT/$APP-settings.desktop" "$PKG/usr/share/applications/$APP-settings.desktop"
 install -Dm644 "$ROOT/$APP.conf.example" "$PKG/usr/share/doc/$APP/$APP.conf.example"
 install -Dm644 "$ROOT/README.md"         "$PKG/usr/share/doc/$APP/README.md"
 install -Dm644 "$ROOT/README.fr.md"      "$PKG/usr/share/doc/$APP/README.fr.md"
@@ -42,13 +45,14 @@ Maintainer: SeeDborg <SeeDborg@users.noreply.github.com>
 Homepage: https://github.com/SeeDborg/$APP
 Section: x11
 Priority: optional
-Depends: python3 (>= 3.8), python3-gi, python3-gi-cairo, python3-cairo, gir1.2-gtk-3.0, gir1.2-gtklayershell-0.1
+Depends: python3 (>= 3.8), python3-gi, python3-gi-cairo, python3-cairo, gir1.2-gtk-3.0, gir1.2-gtklayershell-0.1, python3-pyqt6
 Installed-Size: $(du -sk --exclude=DEBIAN "$PKG" | cut -f1)
 Description: Rounded screen corners for KDE Plasma on Wayland
  Draws a small quarter-circle mask in each corner of each screen, on the
  overlay layer of wlr-layer-shell, so the display looks like it has rounded
  edges. Masks are click-through, follow monitor hotplug, and can be limited
  to some screens. Starts automatically with the Plasma session.
+ Includes a settings window (kde-screen-corners-settings) with live preview.
 EOF
 echo "/etc/xdg/autostart/$APP.desktop" > "$PKG/DEBIAN/conffiles"
 

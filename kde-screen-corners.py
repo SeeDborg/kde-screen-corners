@@ -5,13 +5,18 @@
 kde-screen-corners: rounded screen corners for KDE Plasma on Wayland.
 
 Draws a small quarter-circle mask in each corner of each screen, on the
-"overlay" layer of the wlr-layer-shell protocol. Masks are click-through
-and follow monitors being plugged in or unplugged.
+"overlay" layer of the wlr-layer-shell protocol. Masks are click-through,
+follow monitors being plugged in or unplugged, and follow changes to the
+configuration file live.
 
-Configuration: ~/.config/kde-screen-corners.conf (see --help).
+Configuration (later files override earlier ones):
+  /etc/xdg/kde-screen-corners.conf      system-wide defaults
+  ~/.config/kde-screen-corners.conf     user settings (written by the settings window)
+Command line options override both.
 """
 import argparse
 import configparser
+import json
 import math
 import os
 import shutil
@@ -28,8 +33,10 @@ from gi.repository import Gdk, Gio, GLib, Gtk, GtkLayerShell  # noqa: E402
 
 APP = "kde-screen-corners"
 APP_ID = "io.github.seedborg.KdeScreenCorners"
-VERSION = "1.0.0"
-CONFIG_PATH = os.path.join(GLib.get_user_config_dir(), APP + ".conf")
+APP_PATH = "/io/github/seedborg/KdeScreenCorners"
+VERSION = "1.1.0"
+USER_CONFIG = os.path.join(GLib.get_user_config_dir(), APP + ".conf")
+SYSTEM_CONFIGS = [os.path.join(d, APP + ".conf") for d in GLib.get_system_config_dirs()]
 DEFAULTS = {
     "radius": "10",
     "color": "black",
@@ -66,7 +73,9 @@ def parse_args(argv):
     p = argparse.ArgumentParser(
         prog=APP,
         description="Rounded screen corners for KDE Plasma (Wayland).",
-        epilog=f"Settings are read from {CONFIG_PATH}; command line options override them.",
+        epilog=f"Settings are read from {' and '.join(SYSTEM_CONFIGS[:1] + [USER_CONFIG])}; "
+               "command line options override them. Use kde-screen-corners-settings for a "
+               "settings window.",
     )
     p.add_argument("-r", "--radius", type=int, help="corner radius in pixels (default: 10)")
     p.add_argument("-c", "--color", help="mask color, e.g. black, red, #202020 (default: black)")
@@ -78,31 +87,38 @@ def parse_args(argv):
     p.add_argument("--no-auto-exclude", action="store_true",
                    help="do not add an exclusion to the KDE Rounded Corners effect")
     p.add_argument("--list-monitors", action="store_true", help="print connected monitors and exit")
+    p.add_argument("--json", action="store_true", help="with --list-monitors: print JSON")
+    p.add_argument("--status", action="store_true",
+                   help="tell whether the corners are running (exit code 0) or not (1)")
+    p.add_argument("--quit", action="store_true", help="stop the running instance")
     p.add_argument("--version", action="version", version=f"{APP} {VERSION}")
     return p.parse_args(argv)
 
 
 class Settings:
+    """Effective settings: defaults < system config < user config < command line."""
+
     def __init__(self, args):
         cp = configparser.ConfigParser()
         cp.read_dict({"General": DEFAULTS})
-        try:
-            cp.read(CONFIG_PATH)
-        except configparser.Error as exc:
-            log(f"ignoring invalid config file: {exc}")
+        for path in list(reversed(SYSTEM_CONFIGS)) + [USER_CONFIG]:
+            try:
+                cp.read(path)
+            except configparser.Error as exc:
+                log(f"ignoring invalid config file {path}: {exc}")
         g = cp["General"]
 
         try:
             self.radius = args.radius if args.radius is not None else g.getint("radius")
         except ValueError:
-            sys.exit(f"{APP}: 'radius' must be a whole number of pixels")
+            raise ValueError("'radius' must be a whole number of pixels") from None
         if self.radius < 1:
-            sys.exit(f"{APP}: radius must be at least 1")
+            raise ValueError("radius must be at least 1")
 
         color = args.color or g.get("color")
         self.color = Gdk.RGBA()
         if not self.color.parse(color):
-            sys.exit(f"{APP}: invalid color '{color}'")
+            raise ValueError(f"invalid color '{color}'")
 
         monitors = args.monitors if args.monitors is not None else g.get("monitors")
         self.monitors = [m.strip().lower() for m in monitors.split(",") if m.strip()]
@@ -112,6 +128,47 @@ class Settings:
         except ValueError:
             auto = True
         self.auto_exclude = auto and not args.no_auto_exclude
+
+    def same_look(self, other):
+        return (self.radius == other.radius and self.color.equal(other.color)
+                and self.monitors == other.monitors)
+
+
+# --------------------------------------------------------------------------- running instance
+
+def session_bus():
+    try:
+        return Gio.bus_get_sync(Gio.BusType.SESSION, None)
+    except GLib.Error:
+        return None
+
+
+def instance_running():
+    bus = session_bus()
+    if bus is None:
+        return False
+    try:
+        res = bus.call_sync(
+            "org.freedesktop.DBus", "/org/freedesktop/DBus", "org.freedesktop.DBus",
+            "NameHasOwner", GLib.Variant("(s)", (APP_ID,)), GLib.VariantType("(b)"),
+            Gio.DBusCallFlags.NONE, 2000, None)
+        return res.unpack()[0]
+    except GLib.Error:
+        return False
+
+
+def quit_instance():
+    if not instance_running():
+        return False
+    try:
+        session_bus().call_sync(
+            APP_ID, APP_PATH, "org.gtk.Actions", "Activate",
+            GLib.Variant("(sava{sv})", ("quit", [], {})), None,
+            Gio.DBusCallFlags.NONE, 2000, None)
+        return True
+    except GLib.Error as exc:
+        log(f"could not stop the running instance: {exc.message}")
+        return False
 
 
 # --------------------------------------------------------------------------- monitors
@@ -129,20 +186,33 @@ def monitor_selected(monitor, wanted):
     return any(w in label for w in wanted)
 
 
-def list_monitors():
+def list_monitors(as_json):
     display = Gdk.Display.get_default()
+    monitors = []
     for i in range(display.get_n_monitors()):
         m = display.get_monitor(i)
         g = m.get_geometry()
-        print(f"{i}: {monitor_label(m)}  ({g.width}x{g.height} at {g.x},{g.y}, scale {m.get_scale_factor()})")
+        monitors.append({
+            "index": i, "label": monitor_label(m),
+            "width": g.width, "height": g.height, "x": g.x, "y": g.y,
+            "scale": m.get_scale_factor(),
+        })
+    if as_json:
+        print(json.dumps(monitors))
+    else:
+        for m in monitors:
+            print(f"{m['index']}: {m['label']}  ({m['width']}x{m['height']} at "
+                  f"{m['x']},{m['y']}, scale {m['scale']})")
 
 
 # --------------------------------------------------------------------------- KDE Rounded Corners
 
 def kwin_effect_available(name):
     """True if KWin knows the given effect (installed, enabled or not)."""
+    bus = session_bus()
+    if bus is None:
+        return False
     try:
-        bus = Gio.bus_get_sync(Gio.BusType.SESSION, None)
         res = bus.call_sync(
             "org.kde.KWin", "/Effects", "org.freedesktop.DBus.Properties", "Get",
             GLib.Variant("(ss)", ("org.kde.kwin.Effects", "listOfEffects")),
@@ -154,8 +224,10 @@ def kwin_effect_available(name):
 
 
 def kwin_reconfigure_effect(name):
+    bus = session_bus()
+    if bus is None:
+        return
     try:
-        bus = Gio.bus_get_sync(Gio.BusType.SESSION, None)
         bus.call_sync(
             "org.kde.KWin", "/Effects", "org.kde.kwin.Effects", "reconfigureEffect",
             GLib.Variant("(s)", (name,)), None, Gio.DBusCallFlags.NONE, 2000, None,
@@ -213,7 +285,8 @@ def ensure_rounded_corners_exclusion():
 
 # --------------------------------------------------------------------------- drawing
 
-def draw_corner(widget, cr, name, color):
+def draw_corner(widget, cr, name, corners):
+    color = corners.settings.color
     w = widget.get_allocated_width()
     h = widget.get_allocated_height()
     r = min(w, h)
@@ -238,23 +311,60 @@ def draw_corner(widget, cr, name, color):
 
 
 class ScreenCorners:
-    def __init__(self, settings):
+    def __init__(self, settings, args):
         self.settings = settings
+        self.args = args
         self.windows = []
-        self.pending = False
+        self.rebuild_pending = False
+        self.reload_pending = False
+
         display = Gdk.Display.get_default()
         display.connect("monitor-added", self.schedule_rebuild)
         display.connect("monitor-removed", self.schedule_rebuild)
+
+        # follow changes to the configuration files (settings window, text editor...)
+        self.file_monitors = []
+        for path in SYSTEM_CONFIGS + [USER_CONFIG]:
+            try:
+                mon = Gio.File.new_for_path(path).monitor_file(Gio.FileMonitorFlags.NONE, None)
+            except GLib.Error:
+                continue
+            mon.connect("changed", self.on_config_changed)
+            self.file_monitors.append(mon)
+
         self.rebuild()
+
+    # ---- configuration
+
+    def on_config_changed(self, _mon, _file, _other, event):
+        if event == Gio.FileMonitorEvent.ATTRIBUTE_CHANGED:
+            return
+        if not self.reload_pending:
+            self.reload_pending = True
+            GLib.timeout_add(150, self.reload)
+
+    def reload(self):
+        self.reload_pending = False
+        try:
+            new = Settings(self.args)
+        except ValueError as exc:
+            log(f"keeping previous settings: {exc}")
+            return False
+        if not new.same_look(self.settings):
+            self.settings = new
+            self.rebuild()
+        return False
+
+    # ---- windows
 
     def schedule_rebuild(self, *_):
         # monitors often come and go in bursts: wait for things to settle
-        if not self.pending:
-            self.pending = True
+        if not self.rebuild_pending:
+            self.rebuild_pending = True
             GLib.timeout_add(500, self.rebuild)
 
     def rebuild(self):
-        self.pending = False
+        self.rebuild_pending = False
         for win in self.windows:
             win.destroy()
         self.windows = []
@@ -279,7 +389,7 @@ class ScreenCorners:
 
         area = Gtk.DrawingArea()
         area.set_size_request(r, r)
-        area.connect("draw", draw_corner, name, self.settings.color)
+        area.connect("draw", draw_corner, name, self)
         win.add(area)
 
         GtkLayerShell.init_for_window(win)
@@ -302,7 +412,18 @@ class ScreenCorners:
 
 def main(argv=None):
     args = parse_args(sys.argv[1:] if argv is None else argv)
-    settings = Settings(args)
+
+    if args.status:
+        running = instance_running()
+        print("running" if running else "stopped")
+        return 0 if running else 1
+    if args.quit:
+        return 0 if quit_instance() else 1
+
+    try:
+        settings = Settings(args)
+    except ValueError as exc:
+        sys.exit(f"{APP}: {exc}")
 
     if not Gtk.init_check(None)[0]:
         sys.exit(f"{APP}: cannot open the display")
@@ -311,11 +432,15 @@ def main(argv=None):
                  "(a Wayland session of KDE Plasma is required)")
 
     if args.list_monitors:
-        list_monitors()
+        list_monitors(args.json)
         return 0
 
     app = Gtk.Application(application_id=APP_ID)
     state = {}
+
+    quit_action = Gio.SimpleAction.new("quit", None)
+    quit_action.connect("activate", lambda *_: app.quit())
+    app.add_action(quit_action)
 
     def on_activate(application):
         if "corners" in state:  # already running: second launch is a no-op
@@ -326,7 +451,7 @@ def main(argv=None):
             Gdk.Screen.get_default(), provider, Gtk.STYLE_PROVIDER_PRIORITY_USER + 100)
         if settings.auto_exclude:
             ensure_rounded_corners_exclusion()
-        state["corners"] = ScreenCorners(settings)
+        state["corners"] = ScreenCorners(settings, args)
         application.hold()
 
     app.connect("activate", on_activate)
