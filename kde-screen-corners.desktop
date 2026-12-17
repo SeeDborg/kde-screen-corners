@@ -1,0 +1,8 @@
+[Desktop Entry]
+Type=Application
+Name=KDE Screen Corners
+Comment=Rounded screen corners
+Exec=kde-screen-corners
+Icon=preferences-desktop-display
+NoDisplay=true
+OnlyShowIn=KDE;

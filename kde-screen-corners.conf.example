@@ -1,0 +1,19 @@
+# kde-screen-corners configuration
+# Copy to ~/.config/kde-screen-corners.conf, then restart the program
+# (log out and back in, or: pkill -f kde-screen-corners; kde-screen-corners &)
+# Command line options override these values.
+
+[General]
+# Corner radius in pixels
+radius = 10
+
+# Mask color: black, red, #202020, rgb(32,32,32)...
+color = black
+
+# Monitors to round, comma-separated, matched against manufacturer/model
+# (run: kde-screen-corners --list-monitors). Empty = all monitors.
+monitors =
+
+# If the KDE Rounded Corners KWin effect is installed, exclude the corner
+# masks from it automatically (otherwise a tiny spot stays uncovered).
+auto_exclude = true

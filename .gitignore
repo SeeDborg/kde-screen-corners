@@ -1,0 +1,6 @@
+result
+result-*
+__pycache__/
+aur/src/
+aur/pkg/
+aur/*.tar.*
