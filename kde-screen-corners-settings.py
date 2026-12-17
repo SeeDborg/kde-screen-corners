@@ -15,15 +15,15 @@ import subprocess
 import sys
 import tempfile
 
-from PyQt6.QtCore import QLibraryInfo, QLocale, QRectF, Qt, QTimer, QTranslator
+from PyQt6.QtCore import QLibraryInfo, QLocale, QRectF, QSize, Qt, QTimer, QTranslator
 from PyQt6.QtGui import QColor, QIcon, QImage, QPainter, QPainterPath
 from PyQt6.QtWidgets import (
-    QApplication, QCheckBox, QColorDialog, QDialogButtonBox, QFormLayout, QGroupBox,
+    QAbstractButton, QApplication, QCheckBox, QColorDialog, QDialogButtonBox, QFormLayout, QGroupBox,
     QHBoxLayout, QLabel, QPushButton, QSlider, QSpinBox, QVBoxLayout, QWidget,
 )
 
 APP = "kde-screen-corners"
-VERSION = "1.1.1"
+VERSION = "1.1.2"
 DEFAULTS = {"radius": "10", "color": "black", "monitors": "", "auto_exclude": "true"}
 RADIUS_MAX = 60
 
@@ -55,11 +55,9 @@ TEXTS = {
         "screens_error": "Could not list the screens (is this a Wayland session?).",
         "startup": "Startup",
         "autostart": "Start automatically when I log in",
-        "status": "Status:",
-        "running": "● Running",
-        "stopped": "○ Stopped",
-        "start": "Start",
-        "stop": "Stop",
+        "main_switch": "Rounded screen corners",
+        "main_on": "Shown on screen",
+        "main_off": "Not shown",
         "hint": "Changes are applied immediately.",
         "pick_color": "Corner color",
         "missing": "The kde-screen-corners program was not found.",
@@ -75,11 +73,9 @@ TEXTS = {
         "screens_error": "Impossible de lister les écrans (session Wayland requise).",
         "startup": "Démarrage",
         "autostart": "Lancer automatiquement à l'ouverture de session",
-        "status": "État :",
-        "running": "● En marche",
-        "stopped": "○ Arrêté",
-        "start": "Démarrer",
-        "stop": "Arrêter",
+        "main_switch": "Coins d'écran arrondis",
+        "main_on": "Affichés à l'écran",
+        "main_off": "Non affichés",
         "hint": "Les changements s'appliquent immédiatement.",
         "pick_color": "Couleur des coins",
         "missing": "Le programme kde-screen-corners est introuvable.",
@@ -294,6 +290,37 @@ def plasma_wallpaper(width, height, prefer_dark):
 
 # --------------------------------------------------------------------------- widgets
 
+class Switch(QAbstractButton):
+    """An on/off switch drawn like KDE's (Breeze) switches."""
+
+    def __init__(self, parent=None):
+        super().__init__(parent)
+        self.setCheckable(True)
+        self.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.setFixedSize(QSize(40, 22))
+
+    def paintEvent(self, _event):
+        p = QPainter(self)
+        p.setRenderHint(QPainter.RenderHint.Antialiasing)
+        pal = self.palette()
+        track = QRectF(self.rect()).adjusted(1, 1, -1, -1)
+        r = track.height() / 2
+        on = self.isChecked()
+        p.setPen(Qt.PenStyle.NoPen if on else pal.mid().color())
+        p.setBrush(pal.highlight().color() if on else pal.button().color())
+        p.drawRoundedRect(track, r, r)
+        d = track.height() - 6
+        x = track.right() - 3 - d if on else track.left() + 3
+        p.setPen(Qt.PenStyle.NoPen)
+        p.setBrush(pal.highlightedText().color() if on else pal.mid().color())
+        p.drawEllipse(QRectF(x, track.top() + 3, d, d))
+        if self.hasFocus():
+            p.setPen(pal.highlight().color())
+            p.setBrush(Qt.BrushStyle.NoBrush)
+            p.drawRoundedRect(QRectF(self.rect()).adjusted(0.5, 0.5, -0.5, -0.5), r + 1, r + 1)
+        p.end()
+
+
 class CornerPreview(QWidget):
     """A miniature of the user's own screen (wallpaper) with the corners drawn on it."""
 
@@ -369,6 +396,27 @@ class SettingsWindow(QWidget):
         self.save_timer.timeout.connect(self.save)
 
         layout = QVBoxLayout(self)
+
+        # ---- main switch: are the corners on screen right now?
+        header = QHBoxLayout()
+        titles = QVBoxLayout()
+        titles.setSpacing(0)
+        title = QLabel(tr("main_switch"))
+        font = title.font()
+        font.setPointSizeF(font.pointSizeF() * 1.25)
+        font.setBold(True)
+        title.setFont(font)
+        self.state = QLabel()
+        self.state.setEnabled(False)
+        titles.addWidget(title)
+        titles.addWidget(self.state)
+        header.addLayout(titles, 1)
+        self.switch = Switch()
+        self.switch.setAccessibleName(tr("main_switch"))
+        self.switch.clicked.connect(self.start_stop)
+        header.addWidget(self.switch, 0, Qt.AlignmentFlag.AlignVCenter)
+        layout.addLayout(header)
+        layout.addSpacing(4)
 
         # ---- appearance
         look = QGroupBox(tr("look"))
@@ -448,15 +496,6 @@ class SettingsWindow(QWidget):
         self.autostart.setChecked(autostart_enabled())
         self.autostart.toggled.connect(lambda on: set_autostart(on, self.main))
         st.addWidget(self.autostart)
-        row = QHBoxLayout()
-        row.addWidget(QLabel(tr("status")))
-        self.status = QLabel()
-        row.addWidget(self.status)
-        row.addStretch(1)
-        self.toggle = QPushButton()
-        self.toggle.clicked.connect(self.start_stop)
-        row.addWidget(self.toggle)
-        st.addLayout(row)
         layout.addWidget(startup)
 
         layout.addStretch(1)
@@ -468,6 +507,7 @@ class SettingsWindow(QWidget):
         layout.addWidget(buttons)
 
         self.running = False
+        self.pending = False
         self.status_timer = QTimer(self, interval=1500)
         self.status_timer.timeout.connect(self.refresh_status)
         self.status_timer.start()
@@ -518,19 +558,32 @@ class SettingsWindow(QWidget):
 
     # ---- running instance
 
+    def show_state(self, running):
+        self.switch.setChecked(running)
+        self.state.setText(tr("main_on") if running else tr("main_off"))
+
     def refresh_status(self):
+        if self.pending:  # a start or stop is under way: don't flip the switch back
+            return
         res = run_main(self.main, "--status", timeout=3)
         self.running = bool(res and res.returncode == 0)
-        self.status.setText(tr("running") if self.running else tr("stopped"))
-        self.toggle.setText(tr("stop") if self.running else tr("start"))
+        self.show_state(self.running)
 
-    def start_stop(self):
-        if self.running:
-            run_main(self.main, "--quit", timeout=3)
-        else:
+    def start_stop(self, wanted):
+        if wanted == self.running:
+            return
+        if wanted:
             subprocess.Popen([self.main], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
                              start_new_session=True)
-        QTimer.singleShot(600, self.refresh_status)
+        else:
+            run_main(self.main, "--quit", timeout=3)
+        self.show_state(wanted)
+        self.pending = True
+
+        def settle():
+            self.pending = False
+            self.refresh_status()
+        QTimer.singleShot(1200, settle)
 
     def closeEvent(self, event):
         if self.save_timer.isActive():
