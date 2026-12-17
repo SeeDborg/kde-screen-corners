@@ -13,7 +13,7 @@ GNOME has had the *Rounded Corners* extension for years. KDE Plasma had no maint
 - Rounds the 4 corners of **every screen**, or only the ones you choose
 - Follows monitors being **plugged in or unplugged** during the session
 - **Click-through**: corners never get in the way of the mouse
-- A **settings window** with live preview: radius, color, screens, autostart
+- A **settings window**: radius, color, screens, autostart, with a preview drawn on a miniature of **your own wallpaper**
 - Changes apply **instantly**, no restart needed
 - Works alongside the [KDE Rounded Corners](https://github.com/matinlotfali/KDE-Rounded-Corners) window effect, with **automatic exclusion** (see below)
 - Light: one small Python program, no KWin plugin to recompile after Plasma updates
@@ -94,7 +94,7 @@ The script checks dependencies, installs the program to `~/.local/bin`, adds it 
 
 Open **KDE Screen Corners** from the application menu (or run `kde-screen-corners-settings`):
 
-- **Radius** slider and **color** picker, with a preview; the real corners follow as you move the slider
+- **Radius** slider and **color** picker, with a preview on a miniature of your Plasma wallpaper; the real corners follow as you move the slider
 - One checkbox per **screen**
 - **Start automatically** when you log in
 - **Start / Stop** button and current status

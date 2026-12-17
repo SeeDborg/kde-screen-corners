@@ -1,6 +1,6 @@
 # Maintainer: SeeDborg <https://github.com/SeeDborg>
 pkgname=kde-screen-corners
-pkgver=1.1.0
+pkgver=1.1.1
 pkgrel=1
 pkgdesc="Rounded screen corners for KDE Plasma on Wayland"
 arch=('any')

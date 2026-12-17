@@ -13,7 +13,7 @@ GNOME a depuis longtemps l'extension *Rounded Corners*. KDE Plasma n'avait aucun
 - Arrondit les 4 coins de **tous les écrans**, ou seulement de ceux que tu choisis
 - Suit le **branchement et le débranchement** d'écrans pendant la session
 - **Transparent aux clics** : les coins ne gênent jamais la souris
-- Une **fenêtre de réglages** avec aperçu en direct : rayon, couleur, écrans, démarrage automatique
+- Une **fenêtre de réglages** : rayon, couleur, écrans, démarrage automatique, avec un aperçu dessiné sur une miniature de **ton propre fond d'écran**
 - Les changements s'appliquent **instantanément**, sans redémarrage
 - Compatible avec l'effet de fenêtres [KDE Rounded Corners](https://github.com/matinlotfali/KDE-Rounded-Corners), avec **exclusion automatique** (voir plus bas)
 - Léger : un petit programme Python, aucun plugin KWin à recompiler après les mises à jour de Plasma
@@ -94,7 +94,7 @@ Le script vérifie les dépendances, installe le programme dans `~/.local/bin`, 
 
 Ouvre **KDE Screen Corners** depuis le menu des applications (ou lance `kde-screen-corners-settings`) :
 
-- Curseur de **rayon** et choix de la **couleur**, avec un aperçu ; les vrais coins suivent pendant que tu bouges le curseur
+- Curseur de **rayon** et choix de la **couleur**, avec un aperçu sur une miniature de ton fond d'écran Plasma ; les vrais coins suivent pendant que tu bouges le curseur
 - Une case à cocher par **écran**
 - **Lancement automatique** à l'ouverture de session
 - Bouton **Démarrer / Arrêter** et état actuel

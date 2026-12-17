@@ -34,7 +34,7 @@ from gi.repository import Gdk, Gio, GLib, Gtk, GtkLayerShell  # noqa: E402
 APP = "kde-screen-corners"
 APP_ID = "io.github.seedborg.KdeScreenCorners"
 APP_PATH = "/io/github/seedborg/KdeScreenCorners"
-VERSION = "1.1.0"
+VERSION = "1.1.1"
 USER_CONFIG = os.path.join(GLib.get_user_config_dir(), APP + ".conf")
 SYSTEM_CONFIGS = [os.path.join(d, APP + ".conf") for d in GLib.get_system_config_dirs()]
 DEFAULTS = {

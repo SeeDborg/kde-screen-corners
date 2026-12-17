@@ -16,14 +16,14 @@ import sys
 import tempfile
 
 from PyQt6.QtCore import QLibraryInfo, QLocale, QRectF, Qt, QTimer, QTranslator
-from PyQt6.QtGui import QColor, QIcon, QPainter, QPainterPath
+from PyQt6.QtGui import QColor, QIcon, QImage, QPainter, QPainterPath
 from PyQt6.QtWidgets import (
     QApplication, QCheckBox, QColorDialog, QDialogButtonBox, QFormLayout, QGroupBox,
     QHBoxLayout, QLabel, QPushButton, QSlider, QSpinBox, QVBoxLayout, QWidget,
 )
 
 APP = "kde-screen-corners"
-VERSION = "1.1.0"
+VERSION = "1.1.1"
 DEFAULTS = {"radius": "10", "color": "black", "monitors": "", "auto_exclude": "true"}
 RADIUS_MAX = 60
 
@@ -181,32 +181,173 @@ def set_autostart(enabled, main):
 
 # --------------------------------------------------------------------------- widgets
 
-class CornerPreview(QWidget):
-    """A small screen drawing showing the corners at their real size."""
+# --------------------------------------------------------------------------- wallpaper
 
-    def __init__(self):
+IMAGE_EXT = (".png", ".jpg", ".jpeg", ".webp", ".avif", ".jxl", ".bmp")
+
+
+def data_dirs():
+    home = os.environ.get("XDG_DATA_HOME") or os.path.expanduser("~/.local/share")
+    rest = (os.environ.get("XDG_DATA_DIRS") or "/usr/local/share:/usr/share").split(":")
+    return [home] + [d for d in rest if d]
+
+
+def read_kde_config(name):
+    """KDE config files are INI-like; group names look like [A][B][C]."""
+    cp = configparser.ConfigParser(interpolation=None, strict=False)
+    cp.optionxform = str
+    try:
+        cp.read(os.path.join(config_home(), name))
+    except configparser.Error:
+        pass
+    return cp
+
+
+def images_in(folder, prefer_dark=False):
+    """Images of a wallpaper package (contents/images) or of a plain folder."""
+    subdirs = ["contents/images_dark", "contents/images"] if prefer_dark else ["contents/images"]
+    for sub in subdirs + [""]:
+        d = os.path.join(folder, sub)
+        if os.path.isdir(d):
+            files = sorted(os.path.join(d, f) for f in os.listdir(d) if f.lower().endswith(IMAGE_EXT))
+            if files:
+                return files
+    return []
+
+
+def pick_image(files, width, height):
+    """Prefer the image whose WxH name best matches the screen (wallpaper packages)."""
+    def score(path):
+        name = os.path.splitext(os.path.basename(path))[0]
+        try:
+            w, h = (int(v) for v in name.lower().split("x"))
+        except ValueError:
+            return (1, 0)
+        return (0, abs(w / h - width / height) * 10 + abs(w - width) / max(width, 1))
+    return min(files, key=score) if files else None
+
+
+def resolve_image(value, width, height, prefer_dark):
+    if not value:
+        return None
+    path = value[7:] if value.startswith("file://") else value
+    path = os.path.expanduser(path)
+    if os.path.isfile(path):
+        return path
+    if os.path.isdir(path):
+        return pick_image(images_in(path, prefer_dark), width, height)
+    return None
+
+
+def default_wallpaper(width, height, prefer_dark):
+    """Plasma's default wallpaper package, wherever the distribution put it."""
+    for d in data_dirs():
+        for name in ("Next", "Flow"):
+            folder = os.path.join(d, "wallpapers", name)
+            if os.path.isdir(folder):
+                return pick_image(images_in(folder, prefer_dark), width, height)
+    return None
+
+
+def plasma_wallpaper(width, height, prefer_dark):
+    """
+    Find the wallpaper of the main screen in Plasma's config.
+    Returns ("image", path), ("color", QColor) or None.
+    """
+    cfg = read_kde_config("plasma-org.kde.plasma.desktop-appletsrc")
+    activity = read_kde_config("kactivitymanagerdrc").get("main", "currentActivity", fallback=None)
+
+    desktops = []
+    for section in cfg.sections():
+        parts = section.split("][")
+        if len(parts) == 2 and parts[0] == "Containments" and cfg.has_option(section, "wallpaperplugin"):
+            sec = cfg[section]
+            try:
+                screen = int(sec.get("lastScreen", "99"))
+            except ValueError:
+                screen = 99
+            rank = (screen != 0, activity is not None and sec.get("activityId") != activity, screen)
+            desktops.append((rank, parts[1], sec.get("wallpaperplugin")))
+    if not desktops:
+        path = default_wallpaper(width, height, prefer_dark)
+        return ("image", path) if path else None
+
+    _, cid, plugin = min(desktops)
+    general = f"Containments][{cid}][Wallpaper][{plugin}][General"
+    get = (lambda key: cfg.get(general, key, fallback="")) if cfg.has_section(general) else (lambda key: "")
+
+    if plugin == "org.kde.color":
+        rgb = [v.strip() for v in get("Color").split(",")]
+        if len(rgb) >= 3 and all(v.isdigit() for v in rgb[:3]):
+            return ("color", QColor(*map(int, rgb[:3])))
+        return ("color", QColor(get("Color") or "#1d99f3"))
+    if plugin == "org.kde.slideshow":
+        for folder in [f for f in get("SlidePaths").split(",") if f]:
+            files = images_in(os.path.expanduser(folder.replace("file://", "")), prefer_dark)
+            if files:
+                return ("image", files[0])
+    path = resolve_image(get("Image"), width, height, prefer_dark)
+    if path is None and plugin in ("org.kde.image", "org.kde.slideshow"):
+        path = default_wallpaper(width, height, prefer_dark)
+    return ("image", path) if path else None
+
+
+# --------------------------------------------------------------------------- widgets
+
+class CornerPreview(QWidget):
+    """A miniature of the user's own screen (wallpaper) with the corners drawn on it."""
+
+    HEIGHT = 140
+
+    def __init__(self, screen_size, prefer_dark):
         super().__init__()
         self.radius = 10
         self.color = QColor("black")
-        self.setMinimumWidth(220)
-        self.setFixedHeight(130)
+        w, h = screen_size
+        self.ratio = w / h if w > 0 and h > 0 else 16 / 9
+        self.setFixedHeight(self.HEIGHT)
+        self.setMinimumWidth(int(self.HEIGHT * self.ratio) + 4)
+        self.background = None
+        self.fill = None
+        try:
+            found = plasma_wallpaper(w or 1920, h or 1080, prefer_dark)
+        except Exception:  # never let a strange config break the window
+            found = None
+        if found and found[0] == "image":
+            img = QImage(found[1])
+            if not img.isNull():
+                self.background = img
+        elif found and found[0] == "color":
+            self.fill = found[1]
 
     def set_look(self, radius, color):
         self.radius, self.color = radius, color
         self.update()
 
+    def screen_rect(self):
+        h = self.HEIGHT - 4
+        w = h * self.ratio
+        return QRectF((self.width() - w) / 2, 2, w, h)
+
     def paintEvent(self, _event):
         p = QPainter(self)
         p.setRenderHint(QPainter.RenderHint.Antialiasing)
-        pal = self.palette()
-        screen = QRectF(self.rect()).adjusted(2, 2, -2, -2)
-        # a light "desktop" with a window, so black corners stand out
-        p.fillRect(screen, QColor("#e8eef5"))
-        p.fillRect(QRectF(screen.x(), screen.bottom() - 18, screen.width(), 18), QColor("#cdd6e0"))
-        win = screen.adjusted(screen.width() * 0.18, 16, -screen.width() * 0.18, -34)
-        p.fillRect(win, QColor("white"))
-        p.fillRect(QRectF(win.x(), win.y(), win.width(), 14), pal.highlight().color())
-        # corner masks, true size (radius in device-independent pixels)
+        p.setRenderHint(QPainter.RenderHint.SmoothPixmapTransform)
+        screen = self.screen_rect()
+
+        if self.background is not None:
+            # "cover": fill the miniature, cropping what overflows, like Plasma does
+            img = self.background
+            scale = max(screen.width() / img.width(), screen.height() / img.height())
+            sw, sh = screen.width() / scale, screen.height() / scale
+            src = QRectF((img.width() - sw) / 2, (img.height() - sh) / 2, sw, sh)
+            p.drawImage(screen, img, src)
+        elif self.fill is not None:
+            p.fillRect(screen, self.fill)
+        else:
+            p.fillRect(screen, self.palette().mid().color())
+
+        # corner masks at their real size, so the miniature shows what they look like
         r = min(self.radius, screen.height() / 2, screen.width() / 2)
         mask = QPainterPath()
         mask.addRect(screen)
@@ -232,7 +373,18 @@ class SettingsWindow(QWidget):
         # ---- appearance
         look = QGroupBox(tr("look"))
         form = QFormLayout(look)
-        self.preview = CornerPreview()
+        res = run_main(self.main, "--list-monitors", "--json")
+        try:
+            monitors = json.loads(res.stdout) if res and res.returncode == 0 else None
+        except ValueError:
+            monitors = None
+        if monitors:
+            size = (monitors[0]["width"], monitors[0]["height"])
+        else:
+            geo = QApplication.primaryScreen().geometry() if QApplication.primaryScreen() else None
+            size = (geo.width(), geo.height()) if geo else (1920, 1080)
+        dark = self.palette().window().color().lightness() < 128
+        self.preview = CornerPreview(size, dark)
         form.addRow(self.preview)
 
         try:
@@ -276,11 +428,6 @@ class SettingsWindow(QWidget):
         sl = QVBoxLayout(screens)
         self.screen_boxes = []
         wanted = [m.strip().lower() for m in cfg.get("monitors").split(",") if m.strip()]
-        res = run_main(self.main, "--list-monitors", "--json")
-        try:
-            monitors = json.loads(res.stdout) if res and res.returncode == 0 else None
-        except ValueError:
-            monitors = None
         if monitors:
             for m in monitors:
                 label = m["label"].replace(",", " ")
