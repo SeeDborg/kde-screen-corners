@@ -4,3 +4,4 @@ __pycache__/
 aur/src/
 aur/pkg/
 aur/*.tar.*
+dist/

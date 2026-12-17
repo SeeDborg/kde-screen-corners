@@ -53,6 +53,25 @@ imports = [ /chemin/vers/kde-screen-corners/nix/module.nix ];
 programs.kde-screen-corners.enable = true;
 ```
 
+### Debian, Ubuntu, KDE neon, Kubuntu, PikaOS (.deb)
+
+Télécharge `kde-screen-corners_<version>_all.deb` depuis la [dernière version](https://github.com/SeeDborg/kde-screen-corners/releases/latest), puis :
+
+```bash
+sudo apt install ./kde-screen-corners_*_all.deb
+```
+
+apt installe les dépendances. Déconnecte-toi puis reconnecte-toi (ou lance `kde-screen-corners &`).
+
+### Fedora, openSUSE (.rpm)
+
+Télécharge `kde-screen-corners-<version>-1.noarch.rpm` depuis la [dernière version](https://github.com/SeeDborg/kde-screen-corners/releases/latest), puis :
+
+```bash
+sudo dnf install ./kde-screen-corners-*.noarch.rpm      # Fedora
+sudo zypper install ./kde-screen-corners-*.noarch.rpm   # openSUSE
+```
+
 ### Arch Linux, CachyOS, Manjaro (AUR)
 
 ```bash
@@ -116,6 +135,15 @@ Quand cet effet est installé, `kde-screen-corners` s'ajoute tout seul à sa lis
 ## Fonctionnement
 
 Pour chaque coin de chaque écran choisi, le programme crée une minuscule surface transparente sur la couche `overlay` de `wlr-layer-shell`, ancrée dans ce coin, avec une zone de clic vide (les clics passent au travers). Il y peint *un carré moins un disque* dans la couleur choisie. Un `Gtk.Application` garantit qu'une seule instance tourne.
+
+## Construire les paquets
+
+```bash
+packaging/build-deb.sh   # -> dist/kde-screen-corners_<version>_all.deb
+packaging/build-rpm.sh   # -> dist/kde-screen-corners-<version>-1.noarch.rpm (rpmbuild requis)
+```
+
+Une action GitHub construit les deux et les attache à chaque Release publiée.
 
 ## Licence
 

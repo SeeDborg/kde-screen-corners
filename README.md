@@ -53,6 +53,25 @@ imports = [ /path/to/kde-screen-corners/nix/module.nix ];
 programs.kde-screen-corners.enable = true;
 ```
 
+### Debian, Ubuntu, KDE neon, Kubuntu, PikaOS (.deb)
+
+Download `kde-screen-corners_<version>_all.deb` from the [latest release](https://github.com/SeeDborg/kde-screen-corners/releases/latest), then:
+
+```bash
+sudo apt install ./kde-screen-corners_*_all.deb
+```
+
+apt installs the dependencies. Log out and back in (or run `kde-screen-corners &`).
+
+### Fedora, openSUSE (.rpm)
+
+Download `kde-screen-corners-<version>-1.noarch.rpm` from the [latest release](https://github.com/SeeDborg/kde-screen-corners/releases/latest), then:
+
+```bash
+sudo dnf install ./kde-screen-corners-*.noarch.rpm      # Fedora
+sudo zypper install ./kde-screen-corners-*.noarch.rpm   # openSUSE
+```
+
 ### Arch Linux, CachyOS, Manjaro (AUR)
 
 ```bash
@@ -116,6 +135,15 @@ When that effect is installed, `kde-screen-corners` adds itself to the effect's 
 ## How it works
 
 For each corner of each selected screen, the program creates a tiny transparent surface on the `overlay` layer of `wlr-layer-shell`, anchored to that corner, with an empty input region (so clicks pass through). It paints *square minus disc* in the chosen color. A `Gtk.Application` keeps it single-instance.
+
+## Building packages
+
+```bash
+packaging/build-deb.sh   # -> dist/kde-screen-corners_<version>_all.deb
+packaging/build-rpm.sh   # -> dist/kde-screen-corners-<version>-1.noarch.rpm (needs rpmbuild)
+```
+
+A GitHub Action builds both and attaches them to every published release.
 
 ## License
 
